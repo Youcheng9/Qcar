@@ -27,7 +27,7 @@ FRONT = np.pi / 2    # raw LiDAR angle that points straight ahead; raw angles gr
 
 
 def should_stop(angles, distances, stop_distance=0.0,
-                corridor_half_width=0.35, min_returns=3):
+                corridor_half_width=0.0, min_returns=3):
     """Return True when several LiDAR returns block the corridor ahead."""
     points = to_points(angles, distances, max_range=stop_distance)
     if len(points) == 0:
