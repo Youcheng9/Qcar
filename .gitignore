@@ -1,0 +1,5 @@
+# all pycache
+*__pycache__/
+*.tflite
+*.keras
+.qcar
