@@ -1,0 +1,42 @@
+hardware check
+QCar configured successfully.
+Perpendicular parking | mode=empty entry=reverse side=right | Ctrl+C to abort
+[GYRO_CAL] hold the car still (15 s, attempt 1)...
+[GYRO_CAL] bias -0.00355 rad/s, std 0.10696 rad/s (1368 samples)
+[TIMING] loop avg 10.9 ms, max 32.2 ms (92 iterations) | state SEARCH | odom +0.077 m, heading -0.3 deg | right side 3.45 m
+[TIMING] loop avg 10.8 ms, max 21.0 ms (93 iterations) | state SEARCH | odom +0.229 m, heading +0.7 deg | right side 3.46 m
+[TIMING] loop avg 11.0 ms, max 24.8 ms (92 iterations) | state SEARCH | odom +0.348 m, heading -0.6 deg | right side 3.45 m
+[SEARCH] stall candidate x=0.62 m, lateral=0.84 m (1/5)
+[SEARCH] stall candidate x=0.62 m, lateral=0.84 m (2/5)
+[SEARCH] stall candidate x=0.62 m, lateral=0.84 m (1/5)
+[SEARCH] stall candidate x=0.62 m, lateral=0.84 m (1/5)
+[SEARCH] stall candidate x=0.62 m, lateral=0.84 m (2/5)
+[SEARCH] stall candidate x=0.62 m, lateral=0.84 m (3/5)
+[TIMING] loop avg 10.9 ms, max 14.4 ms (92 iterations) | state SEARCH | odom +0.464 m, heading +0.2 deg | right side 2.35 m
+[SEARCH] stall candidate x=0.62 m, lateral=0.84 m (4/5)
+[SEARCH] stall candidate x=0.62 m, lateral=0.84 m (5/5)
+[SEARCH] stall confirmed: x=0.622 m (std 0.001), lateral=0.841 m (std 0.003) over 5 frames
+[PLAN] empty lot | R=0.469 m | spot center x=0.62 m, lateral=0.84 m | turn at x=1.09 m (now 0.47) | enter 0.50 m after arc
+[TIMING] loop avg 10.2 ms, max 15.5 ms (99 iterations) | state POSITION | odom +0.610 m, heading -0.5 deg | right side 2.36 m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state POSITION | odom +0.759 m, heading -0.7 deg | right side 2.42 m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state POSITION | odom +0.913 m, heading -0.7 deg | right side 2.76 m
+[TIMING] loop avg 10.1 ms, max 10.3 ms (99 iterations) | state POSITION | odom +1.033 m, heading -0.6 deg | right side 2.77 m
+[POSITION] at turn point (heading 0.6 deg) - turning
+[TIMING] loop avg 15.9 ms, max 507.3 ms (86 iterations) | state TURN | odom +1.083 m, heading +0.7 deg | right side 2.78 m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state TURN | odom +0.983 m, heading +9.0 deg | right side 2.88 m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state TURN | odom +0.854 m, heading +20.6 deg | right side 2.93 m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state TURN | odom +0.737 m, heading +31.4 deg | right side inf m
+[TIMING] loop avg 10.1 ms, max 11.0 ms (99 iterations) | state TURN | odom +0.614 m, heading +43.1 deg | right side 1.51 m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state TURN | odom +0.493 m, heading +52.5 deg | right side 3.83 m
+[TIMING] loop avg 10.1 ms, max 10.5 ms (99 iterations) | state TURN | odom +0.376 m, heading +64.0 deg | right side 3.57 m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state TURN | odom +0.256 m, heading +74.8 deg | right side 4.14 m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state TURN | odom +0.133 m, heading +85.8 deg | right side inf m
+[WARN] arc length exceeded, heading only 86.5 deg
+[TURN] done, heading 86.3 deg - entering spot
+[TIMING] loop avg 14.4 ms, max 310.5 ms (70 iterations) | state ENTER | odom +0.077 m, heading +86.6 deg | right side inf m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state ENTER | odom -0.004 m, heading +88.0 deg | right side inf m
+[TIMING] loop avg 10.1 ms, max 10.3 ms (99 iterations) | state ENTER | odom -0.084 m, heading +88.5 deg | right side inf m
+[TIMING] loop avg 10.1 ms, max 10.3 ms (99 iterations) | state ENTER | odom -0.165 m, heading +89.0 deg | right side inf m
+[TIMING] loop avg 10.1 ms, max 10.2 ms (99 iterations) | state ENTER | odom -0.250 m, heading +90.5 deg | right side inf m
+[TIMING] loop avg 10.1 ms, max 10.3 ms (99 iterations) | state ENTER | odom -0.326 m, heading +91.2 deg | right side inf m
+[DONE] parked. heading error +0.9 deg | left 1.86 m, right 4.06 m

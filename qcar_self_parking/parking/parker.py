@@ -20,7 +20,8 @@ from .config import (CAR_LENGTH, CENTER_FROM_REAR_AXLE, CAMERA_LATENCY_S, DT, DT
                      SAFETY_STOP_DIST, SAMPLE_RATE, SEARCH_SPEED,
                      STALL_CONFIRM_FRAMES, STALL_MATCH_TOL, STALL_MATCH_TOL_LATERAL,
                      STALL_MAX_MISSES, STALL_SEARCH_SPEED, STALL_WIDTH, STALL_WIDTH_TOL,
-                     TIMING_LOG_PERIOD, TURN_ARC_TOLERANCE, TURN_RADIUS, TURN_SPEED)
+                     TIMING_LOG_PERIOD, TURN_ARC_TOLERANCE, TURN_RADIUS, TURN_RADIUS_EMPTY,
+                     TURN_SPEED)
 from .control import SpeedController
 from .lidar import LidarView
 from .stall_detector import StallLineDetector
@@ -34,6 +35,8 @@ class PerpendicularParker:
         self.side = side
         self.k = 1 if side == "right" else -1 # +1 right, -1 left
         self.dir = -1 if entry == "reverse" else 1
+        # empty-lot parking was tuned on its own surface (see TURN_RADIUS_EMPTY in config.py)
+        self.turn_radius = TURN_RADIUS_EMPTY if mode == "empty" else TURN_RADIUS
 
         # load camera calibration before touching hardware, so a missing file fails cleanly
         self.detector = StallLineDetector(side) if mode == "empty" else None
@@ -104,19 +107,19 @@ class PerpendicularParker:
     def _turn_start_from_center(self, spot_x):
         # reverse-in: rear axle moves backward R while turning -> start R past center
         # forward-in: rear axle moves forward R while turning -> start R before center
-        return spot_x + TURN_RADIUS if self.entry == "reverse" else spot_x - TURN_RADIUS
+        return spot_x + self.turn_radius if self.entry == "reverse" else spot_x - self.turn_radius
 
     def _plan_empty(self, spot_x, spot_lateral):
         """spot_x: stall center along the aisle (odom frame, rear axle).
         spot_lateral: car centerline -> stall center, toward --side."""
         self.spot_x = spot_x
-        # After the arc the rear axle is TURN_RADIUS deep. The car's geometric
+        # After the arc the rear axle is turn_radius deep. The car's geometric
         # center is CENTER_FROM_REAR_AXLE toward the aisle (reverse-in) or
         # deeper into the spot (forward-in).
         if self.entry == "reverse":
-            center_depth_after_arc = TURN_RADIUS - CENTER_FROM_REAR_AXLE
+            center_depth_after_arc = self.turn_radius - CENTER_FROM_REAR_AXLE
         else:
-            center_depth_after_arc = TURN_RADIUS + CENTER_FROM_REAR_AXLE
+            center_depth_after_arc = self.turn_radius + CENTER_FROM_REAR_AXLE
         self.entry_depth = spot_lateral - center_depth_after_arc
         if self.entry_depth < 0:
             print(f"[WARN] spot_lateral {spot_lateral:.2f} m is closer than the turn allows "
@@ -124,14 +127,14 @@ class PerpendicularParker:
                   f"Start further from the spot.")
             self.entry_depth = 0.0
         self.turn_start_x = self._turn_start_from_center(self.spot_x)
-        print(f"[PLAN] empty lot | R={TURN_RADIUS:.3f} m | spot center x={self.spot_x:.2f} m, "
+        print(f"[PLAN] empty lot | R={self.turn_radius:.3f} m | spot center x={self.spot_x:.2f} m, "
               f"lateral={spot_lateral:.2f} m | turn at x={self.turn_start_x:.2f} m "
               f"(now {self.odom:.2f}) | enter {self.entry_depth:.2f} m after arc")
 
     def _leading_bumper_depth_after_arc(self):
         if self.entry == "reverse":
-            return TURN_RADIUS + REAR_OVERHANG
-        return TURN_RADIUS + (CAR_LENGTH - REAR_OVERHANG)
+            return self.turn_radius + REAR_OVERHANG
+        return self.turn_radius + (CAR_LENGTH - REAR_OVERHANG)
 
     def _plan_vehicles(self, gap_start, gap_end):
         """Returns True if a plan was made, False if the maneuver was refused."""
@@ -157,7 +160,7 @@ class PerpendicularParker:
         else:
             # rear faces aisle: rear bumper is REAR_OVERHANG behind rear axle
             rear_axle_depth = row + ENTRANCE_MARGIN + REAR_OVERHANG
-        self.entry_depth = max(0.0, rear_axle_depth - TURN_RADIUS)
+        self.entry_depth = max(0.0, rear_axle_depth - self.turn_radius)
         self.turn_start_x = self._turn_start_from_center(self.spot_x)
         print(f"[PLAN] gap width {width:.2f} m, row distance {row:.2f} m | "
               f"spot center x={self.spot_x:.2f} m | turn at x={self.turn_start_x:.2f} m "
@@ -407,7 +410,7 @@ class PerpendicularParker:
 
     def step_turn(self):
         travelled = abs(self.odom - self.turn_start_odom)
-        expected_arc = TURN_RADIUS * math.pi / 2.0
+        expected_arc = self.turn_radius * math.pi / 2.0
         reached = abs(self.heading) >= abs(self.target_heading) - math.radians(2.0)
         if reached or travelled > TURN_ARC_TOLERANCE * expected_arc:
             if not reached:

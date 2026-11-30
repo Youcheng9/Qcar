@@ -57,6 +57,7 @@ Then copy or download the text and save it on the car as
 </div>
 
 <div class="panel">
+  <p id="imgwarn" class="warn" style="margin:0 0 8px;font-weight:500"></p>
   <div id="drop">Choose the image above, or drop it here.</div>
   <div id="wrap" hidden><canvas id="cv"></canvas></div>
   <p class="sub" style="margin:8px 0 0">Click = add a point at the cursor · drag a numbered point to move it ·
@@ -97,11 +98,19 @@ Then copy or download the text and save it on the car as
     r.readAsDataURL(f);
     const m = /bev_(right|left)/.exec(f.name);
     if (m) document.getElementById("side").value = m[1];
+    loadedName = f.name;
   }
+  let loadedName = "";
   window.bevLoadDataUrl = url => { img.src = url; };   // used for testing
   img.onload = () => {
     document.getElementById("drop").hidden = true;
     document.getElementById("wrap").hidden = false;
+    // the snapshot is 420x220; the _grid helper image is the same picture enlarged 3x
+    const big = img.naturalWidth > 640 || /_grid/i.test(loadedName);
+    document.getElementById("imgwarn").textContent = big
+      ? "This looks like the enlarged _grid image (" + img.naturalWidth + "x" + img.naturalHeight +
+        "). Load bev_" + side() + "_undistorted.png instead, or the pixel positions will be 3x too large."
+      : "";
     draw();
   };
 

@@ -16,7 +16,11 @@ LIDAR_FROM_REAR_AXLE = 0.13    # lidar is this far ahead of the rear axle
 MAX_STEER = 0.5                # [rad] QCar steering limit (+ = left)
 
 # derived
-TURN_RADIUS = WHEELBASE / math.tan(MAX_STEER)                 # ~0.47 m (verify by measurement)
+TURN_RADIUS = WHEELBASE / math.tan(MAX_STEER)                 # ~0.47 m (verify by measurement); vehicles mode
+# Empty-lot (camera) mode only. empty1.log (2026-11-16): the car turned 86.5 deg over 0.96 m of
+# odometer travel on the stall's surface = ~0.63 m effective radius, and with 0.469 it started the
+# turn ~16 cm too early (parked too close to the first line). Vehicles mode keeps TURN_RADIUS.
+TURN_RADIUS_EMPTY = 0.63
 CENTER_FROM_REAR_AXLE = CAR_LENGTH / 2.0 - REAR_OVERHANG      # geometric center offset
 LIDAR_TO_FRONT_BUMPER = CAR_LENGTH - REAR_OVERHANG - LIDAR_FROM_REAR_AXLE
 LIDAR_TO_REAR_BUMPER = REAR_OVERHANG + LIDAR_FROM_REAR_AXLE
@@ -115,14 +119,20 @@ PINHOLE_ALPHA = 0.0            # pinhole model: same idea, for getOptimalNewCame
 # Camera ground point (point on the floor directly below the lens) in the car frame:
 #   (forward of rear axle [m], outward from car centerline toward that side [m]).  MEASURE.
 CAMERA_MOUNT = {
-    "right": (0.13, 0.095),
-    "left": (0.13, 0.095),
+    # measured 2026-11-12: lens mark 6 in ahead of the rear wheel hub; outside-tyre width
+    # 7 7/8 in (0.200 m) -> guide line 0.100 m out; lens mark 2 in (0.051 m) INSIDE it
+    "right": (0.152, 0.049),
+    "left": (0.13, 0.095),         # not measured yet (only needed for --side left)
 }
 CAMERA_LATENCY_S = 0.0         # [s] capture -> processing delay; odom is back-dated by speed*latency
 
 # --- Stall-line detection (empty mode) ---
-TAPE_HSV_LOW = (0, 0, 180)     # default: white/bright tape. Tune with calibrate_camera.py.
-TAPE_HSV_HIGH = (180, 60, 255)
+# Orange tape, measured 2026-11-16 from the right camera's bird's-eye snapshot: tape hue 2-12,
+# saturation mostly 100-230; the pale floor has a similar hue (camera's pink tint) but
+# saturation <= ~88, so saturation >= 110 separates them (9/9 crosses, 0.34% floor pixels).
+# White tape would be (0, 0, 180)-(180, 60, 255). Re-check with calibrate_camera.py if the lighting changes.
+TAPE_HSV_LOW = (0, 110, 90)
+TAPE_HSV_HIGH = (25, 255, 255)
 MORPH_KERNEL_PX = 3            # opening kernel to remove speckle
 HOUGH_THRESHOLD = 20           # accumulator votes
 HOUGH_MIN_LINE_LENGTH = 0.06   # [m] shortest segment HoughLinesP returns
@@ -133,7 +143,10 @@ MIN_LINE_EXTENT = 0.10         # [m] a tape line must be visible over at least t
 ENTRANCE_EDGE_MARGIN_PX = 3    # line's near end must be this far from the BEV's near valid edge
                                # (otherwise the stall entrance is cut off and can't be located)
 ENTRANCE_ALIGN_TOL = 0.05      # [m] the two lines' near ends must agree this well
-STALL_WIDTH = 0.40             # [m] center-to-center spacing of the two stall lines.  MEASURE.
+STALL_WIDTH = 0.37             # [m] center-to-center spacing of the two stall lines AS THE CAMERA SEES IT.
+                               # The taped stall measures 16 in (0.406 m), but calibrate_camera.py reads
+                               # 0.35-0.38 m (2026-11-16: rear line leans inward in the bird's-eye view).
+                               # Set to the camera's reading until that is resolved; was 0.40.
 STALL_WIDTH_TOL = 0.05         # [m]
 STALL_DEPTH = 0.60             # [m] stall length from entrance to back.  MEASURE.
 STALL_CONFIRM_FRAMES = 5       # consecutive frames the same stall must be seen before committing

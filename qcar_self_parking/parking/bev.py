@@ -107,6 +107,13 @@ def solve(side, fwd_range, out_range, mpp):
     if data.size == 0 or data.shape[0] < 4 or data.shape[1] != 4:
         raise RuntimeError("{} needs at least 4 lines of 'u_px v_px fwd_m out_m' (found {})"
                            .format(p["points"], 0 if data.size == 0 else data.shape[0]))
+    off = (data[:, 0] < -0.5) | (data[:, 0] > PROC_SIZE[0] - 0.5) | \
+          (data[:, 1] < -0.5) | (data[:, 1] > PROC_SIZE[1] - 0.5)
+    if np.any(off):
+        raise RuntimeError("{} pixel position(s) lie outside the {}x{} snapshot (largest u {:.0f}, v {:.0f}). "
+                           "Were the points picked on the enlarged _grid image? Pick them on "
+                           "bev_{}_undistorted.png instead.".format(int(off.sum()), PROC_SIZE[0], PROC_SIZE[1],
+                                                                   data[:, 0].max(), data[:, 1].max(), side))
     if np.any(data[:, 3] <= 0):
         raise RuntimeError("every out_m must be > 0 (points under or behind the camera can't be seen)")
     fwd_min, fwd_max = fwd_range
