@@ -34,7 +34,7 @@ MAX_STEERING = 0.5
 LIDAR_STALE = 0.5   # s; a scan older than this counts as missing
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--model', default=os.path.join(ROOT, 'early_fusion.tflite'))
+parser.add_argument('--model', default=os.path.join(HERE, 'early_fusion.tflite'))
 parser.add_argument('--dry-run', action='store_true', help='Run the model and print, but never move the car')
 parser.add_argument('--throttle', type=float, default=None,
                     help='Fixed throttle instead of the model throttle (model still steers)')
