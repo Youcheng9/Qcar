@@ -1,13 +1,15 @@
 """Train the early-fusion driving model on SensorFusion session folders."""
 
 import argparse
+import csv
 import glob
+import json
 import math
 import os
-import random
 import sys
-from collections import defaultdict
+from datetime import datetime
 
+import cv2
 import numpy as np
 import tensorflow as tf
 from tensorflow import keras
@@ -21,34 +23,6 @@ from SensorFusion import fusion
 from model import fuse, build_model
 
 
-def split_sessions(sessions, val_fraction, seed):
-    """Hold out whole sessions, per scenario tag.
-
-    Frames from one lap are nearly identical, so splitting by frame leaks them
-    into validation. Splitting per tag keeps every scenario that has at least
-    two sessions represented on both sides.
-    """
-    rng = random.Random(seed)
-    by_tag = defaultdict(list)
-    for s in sessions:
-        rows = fusion.read_session(s)
-        if rows:
-            by_tag[rows[0]['tag']].append(s)
-
-    train, val = [], []
-    for tag in sorted(by_tag):
-        group = sorted(by_tag[tag])
-        rng.shuffle(group)
-        k = int(round(len(group) * val_fraction))
-        if len(group) >= 2:
-            k = max(1, k)
-        k = min(k, len(group) - 1)
-        val += group[:k]
-        train += group[k:]
-        print('tag %-12s %d train / %d val sessions' % (tag, len(group) - k, k))
-    return train, val
-
-
 def filter_samples(data, max_skew, keep_missing):
     """Drop rows with a missing sensor (unless keep_missing) or a large camera/LiDAR time gap."""
     if keep_missing:
@@ -58,6 +32,50 @@ def filter_samples(data, max_skew, keep_missing):
     keep &= ~(np.abs(data['skew']) > max_skew)  # NaN skew (a sensor missing) is not a skew failure
     print('kept %d / %d samples' % (keep.sum(), len(keep)))
     return {k: v[keep] for k, v in data.items()}
+
+
+def split_data_by_scenario(sessions, size, max_skew, keep_missing, seed):
+    """Make 60/20/20 frame splits within every scenario folder.
+
+    The repository currently has one recording session per scenario. Splitting
+    whole sessions would therefore make it impossible for every split to
+    contain every scenario. This function preserves all folder varieties in
+    train, validation, and test, while acknowledging that the splits share
+    same-session recording conditions.
+    """
+    rng = np.random.default_rng(seed)
+    buckets = {'train': [], 'val': [], 'test': []}
+    counts = {key: {} for key in buckets}
+    for session in sorted(sessions):
+        scenario = os.path.basename(session)
+        data = filter_samples(fusion.load(session, size=size), max_skew, keep_missing)
+        n = len(data['steering'])
+        if n < 3:
+            continue
+        order = rng.permutation(n)
+        n_train = max(1, int(round(n * 0.60)))
+        n_val = max(1, int(round(n * 0.20)))
+        n_train = min(n_train, n - 2)
+        n_val = min(n_val, n - n_train - 1)
+        slices = {
+            'train': order[:n_train],
+            'val': order[n_train:n_train + n_val],
+            'test': order[n_train + n_val:],
+        }
+        for key, indices in slices.items():
+            buckets[key].append({k: v[indices] for k, v in data.items()})
+            counts[key][scenario] = len(indices)
+
+    result = {}
+    for key, parts in buckets.items():
+        if not parts:
+            result[key] = None
+            continue
+        result[key] = {k: np.concatenate([part[k] for part in parts], axis=0)
+                       for k in parts[0]}
+        print('%s: %d samples across %d scenarios' %
+              (key, len(result[key]['steering']), len(counts[key])))
+    return result
 
 
 class FusionSequence(keras.utils.Sequence):
@@ -92,6 +110,19 @@ class FusionSequence(keras.utils.Sequence):
             points[flip, :, 1] *= -1.0
             steering[flip] *= -1.0
 
+            # Conservative image-only robustness augmentation. Keep the
+            # LiDAR/action labels unchanged because these effects affect only
+            # the camera sensor.
+            lighting = self.rng.random(len(idx)) < 0.40
+            blur = self.rng.random(len(idx)) < 0.15
+            for j in np.flatnonzero(lighting):
+                # Mostly darker frames, with a small amount of brightening.
+                alpha = self.rng.uniform(0.85, 1.10)       # contrast
+                beta = self.rng.uniform(-55.0, 12.0)       # brightness
+                image[j] = cv2.convertScaleAbs(image[j], alpha=alpha, beta=beta)
+            for j in np.flatnonzero(blur):
+                image[j] = cv2.GaussianBlur(image[j], (3, 3), 0)
+
         x = fuse(image, points, mask)
 
         if self.augment and self.sensor_dropout > 0:
@@ -103,7 +134,6 @@ class FusionSequence(keras.utils.Sequence):
         y = {
             'steering': steering,
             'throttle': d['throttle'][idx].astype('float32'),
-            'stop': d['stop'][idx].astype('float32'),
         }
         return x, y
 
@@ -120,15 +150,52 @@ def export_tflite(model, path):
     print('Saved', path)
 
 
+def save_results(path, args, sessions, splits, history, test_results):
+    """Save complete experiment metadata and metrics as JSON and CSV."""
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    record = {
+        'timestamp': datetime.now().isoformat(timespec='seconds'),
+        'config': vars(args),
+        'sessions': [os.path.basename(s) for s in sessions],
+        'split_sizes': {
+            key: int(len(value['steering'])) for key, value in splits.items()
+        },
+        'split_scenarios': {
+            key: [os.path.basename(s) for s in sessions]
+            for key in splits
+        },
+        'history': {key: [float(v) for v in values]
+                   for key, values in history.history.items()},
+        'test_results': {key: float(value)
+                         for key, value in test_results.items()},
+    }
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(record, f, indent=2)
+
+    csv_path = os.path.splitext(path)[0] + '_history.csv'
+    metric_names = list(record['history'])
+    with open(csv_path, 'w', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=['epoch'] + metric_names)
+        writer.writeheader()
+        for i in range(len(record['history'].get('loss', []))):
+            writer.writerow({'epoch': i + 1,
+                             **{name: record['history'][name][i]
+                                for name in metric_names}})
+    print('Saved results', path)
+    print('Saved history', csv_path)
+
+
 def main():
     """Load sessions, train the model, and save a Keras model file."""
     parser = argparse.ArgumentParser()
     parser.add_argument('--data', required=True, help='Folder containing session folders')
     parser.add_argument('--output', default='early_fusion.keras')
     parser.add_argument('--tflite', default=None, help='Also export a .tflite model to this path')
+    parser.add_argument('--results', default='training_results.json',
+                        help='JSON results path; also writes a *_history.csv file')
     parser.add_argument('--epochs', type=int, default=30)
     parser.add_argument('--batch-size', type=int, default=32)
-    parser.add_argument('--val-fraction', type=float, default=0.2)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--max-skew', type=float, default=0.15,
                         help='Drop samples whose camera/LiDAR timestamps differ by more (s)')
@@ -144,27 +211,20 @@ def main():
     if not sessions:
         raise SystemExit('No SensorFusion session folders found under ' + args.data)
 
-    train_sessions, val_sessions = split_sessions(sessions, args.val_fraction, args.seed)
-    if not train_sessions:
-        raise SystemExit('No non-empty sessions found under ' + args.data)
-
     size = (160, 120)
-    train_data = filter_samples(fusion.load(train_sessions, size=size), args.max_skew, args.keep_missing)
+    splits = split_data_by_scenario(sessions, size, args.max_skew,
+                                    args.keep_missing, args.seed)
+    train_data, val_data, test_data = (splits['train'], splits['val'], splits['test'])
+    if train_data is None or val_data is None or test_data is None:
+        raise SystemExit('Could not create train/validation/test splits')
     train = FusionSequence(train_data, args.batch_size, augment=True, seed=args.seed,
                            flip_prob=0.0 if args.no_flip else 0.5,
                            sensor_dropout=args.sensor_dropout)
-
-    val = None
-    if val_sessions:
-        val_data = filter_samples(fusion.load(val_sessions, size=size), args.max_skew, args.keep_missing)
-        if len(val_data['steering']):
-            val = FusionSequence(val_data, args.batch_size)
-    if val is None:
-        print('WARNING: no validation sessions (each tag needs >= 2 sessions); '
-              'early stopping uses training loss')
+    val = FusionSequence(val_data, args.batch_size)
+    test = FusionSequence(test_data, args.batch_size)
 
     model = build_model(input_shape=(size[1], size[0], 5))
-    model.fit(
+    history = model.fit(
         train,
         validation_data=val,
         epochs=args.epochs,
@@ -172,6 +232,10 @@ def main():
             monitor='val_loss' if val is not None else 'loss',
             patience=5, restore_best_weights=True)],
     )
+    print('Test results:')
+    test_results = model.evaluate(test, return_dict=True, verbose=1)
+    print(test_results)
+    save_results(args.results, args, sessions, splits, history, test_results)
     model.save(args.output)
     print('Saved', args.output)
     if args.tflite:

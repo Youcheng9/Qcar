@@ -9,7 +9,7 @@ the CNN, which makes the model input-level early fusion. It does not project
 LiDAR points into camera pixels, so camera calibration is not required.
 
 
-Currently, the model is still a placeholder. Data has not been collected. Data needs to contain robust scenarios:
+The current dataset contains these scenario types:
 - lane recovery
 - obstacle avoiding
 - different lightings
@@ -22,26 +22,48 @@ Run from the repository root:
 python3 model/early-fusion/train.py --data SensorFusion/data --output early_fusion.keras --tflite early_fusion.tflite
 ```
 
-The model predicts steering, throttle, and stop from the human-labeled
-training examples.
+Training metrics are saved to `training_results.json` and
+`training_results_history.csv` by default. Use `--results results/run01.json`
+to save a run under a different name.
+
+Plot the saved results with:
+
+```text
+python3 model/early-fusion/plot_results.py training_results.json
+```
+
+This writes `loss.png`, `output_losses.png`, and `test_metrics.png` under a
+`plots/` folder next to the results file.
+
+The model predicts steering and throttle from the human-labeled training
+examples. Emergency stopping is handled by a LiDAR safety rule because the
+current recordings contain no `stop=1` labels.
 
 ### Training pipeline
 
-- **Validation split by session.** Whole sessions are held out per scenario
-  tag (`--val-fraction`, default 0.2), so near-identical frames from one lap
-  never appear in both train and validation. A tag needs at least 2 sessions
-  to appear in validation; with no validation sessions, early stopping falls
-  back to training loss.
+- **Scenario-preserving split.** Each scenario folder (`ccw`, `cw_obst`, etc.)
+  is split into 60% training, 20% validation, and 20% test frames, so every
+  split contains every available scenario. Because the current data has one
+  recording session per scenario, these splits share same-session conditions;
+  use a future whole-session evaluation set for a stricter generalization test.
 - **Sample filtering.** Rows with a missing camera or LiDAR are dropped
   (`--keep-missing` keeps rows that still have one sensor, zero-filled), as
   are rows whose camera/LiDAR timestamps differ by more than `--max-skew`
   seconds (default 0.15).
 - **On-the-fly batches.** Images stay uint8 in memory (~60 KB/sample) and the
   5-channel input is built per batch.
+- **Stopping.** Call `fusion.safe_throttle(predicted_throttle, angles,
+  distances)` before sending the command to the car. It overrides positive
+  throttle with zero when `fusion.should_stop` returns `True`. The default rule requires
+  at least three returns within 0.45 m and 0.35 m of the forward centerline.
+- **Test evaluation.** After training, the untouched 20% test frames are
+  evaluated once and reported separately from validation loss.
 - **Augmentation.** Each training sample is mirrored left/right with
   probability 0.5 (image, LiDAR y, and steering sign flipped together;
-  `--no-flip` disables). `--sensor-dropout p` blanks the camera or the LiDAR
-  channels with probability p to train for sensor failure.
+  `--no-flip` disables). Training images also receive conservative camera-only
+  augmentation: mild brightness/contrast variation (40% probability) and 3x3
+  Gaussian blur (15% probability). `--sensor-dropout p` blanks the camera or
+  the LiDAR channels with probability p to train for sensor failure.
 - **Deployment.** The QCar's Python 3.6 cannot load a `.keras` file, so use
   `--tflite` to export a TFLite model. `model.py`'s preprocessing
   (`fuse`, `lidar_to_channels`) needs only numpy, so the car builds the same
@@ -101,4 +123,4 @@ The model predicts three values:
 
 - steering  → continuous regression value
 - throttle  → continuous regression value
-- stop      → probability from 0 to 1
+- emergency stop → rule-based LiDAR condition, not a learned output

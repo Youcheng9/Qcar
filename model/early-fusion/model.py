@@ -67,7 +67,11 @@ def make_early_fusion_input(data):
 
 
 def build_model(input_shape=(IMAGE_HEIGHT, IMAGE_WIDTH, 3 + LIDAR_CHANNELS)):
-    """Create a model predicting steering, throttle, and stop from fused data."""
+    """Create a model predicting steering and throttle from fused data.
+
+    Emergency stopping is handled by ``SensorFusion.fusion.should_stop``;
+    current recordings contain no positive stop labels.
+    """
     from tensorflow import keras
     from tensorflow.keras import layers
 
@@ -83,17 +87,13 @@ def build_model(input_shape=(IMAGE_HEIGHT, IMAGE_WIDTH, 3 + LIDAR_CHANNELS)):
 
     steering = layers.Dense(1, name='steering')(x)
     throttle = layers.Dense(1, name='throttle')(x)
-    stop = layers.Dense(1, activation='sigmoid', name='stop')(x)
-
-    model = keras.Model(inputs, [steering, throttle, stop])
+    model = keras.Model(inputs, [steering, throttle])
     model.compile(
         optimizer=keras.optimizers.Adam(learning_rate=1e-3),
         loss={
             'steering': keras.losses.Huber(),
             'throttle': keras.losses.Huber(),
-            'stop': keras.losses.BinaryCrossentropy(),
         },
-        loss_weights={'steering': 1.0, 'throttle': 0.5, 'stop': 1.0},
-        metrics={'stop': [keras.metrics.BinaryAccuracy(name='accuracy')]},
+        loss_weights={'steering': 1.0, 'throttle': 0.5},
     )
     return model
