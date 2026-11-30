@@ -9,6 +9,7 @@ We don't have a 3D LiDAR, so fusion here is geometric: the front camera image pl
 | `lidar_check.py` | QCar | Check the LiDAR orientation before collecting |
 | `view_session.py` | PC (or car) | Session stats and a frame-by-frame viewer (camera + bird's-eye LiDAR) |
 | `test_fusion.py` | PC | `python3 -m unittest test_fusion` |
+| `RunEarlyFusion.py` | QCar | Drive with the trained early-fusion TFLite model (`--dry-run` first), with the LiDAR emergency stop |
 
 ## Data format
 
