@@ -26,7 +26,7 @@ MAX_RANGE = 5.0      # m; indoor track, farther returns are walls. Also the norm
 FRONT = np.pi / 2    # raw LiDAR angle that points straight ahead; raw angles grow clockwise.
 
 
-def should_stop(angles, distances, stop_distance=0.45,
+def should_stop(angles, distances, stop_distance=0.10,
                 corridor_half_width=0.35, min_returns=3):
     """Return True when several LiDAR returns block the corridor ahead."""
     points = to_points(angles, distances, max_range=stop_distance)
